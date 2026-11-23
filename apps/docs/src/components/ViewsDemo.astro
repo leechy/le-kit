@@ -1,0 +1,155 @@
+---
+/**
+ * Views on the Slots tab: one live sample, its code, and switches for the view
+ * and the motion preset. Picking a view switches the sample and lights up the
+ * lines of that view in the code.
+ */
+import CodeBlock from './CodeBlock.astro';
+import { viewLines } from '../lib/view-lines';
+
+interface Props {
+  tag: string;
+  text: string;
+  sample: string;
+}
+
+const { tag, text } = Astro.props;
+/** Without surrounding blank lines, as CodeBlock shows it, so line numbers match. */
+const sample = Astro.props.sample.replace(/^(\s*\n)+/, '').replace(/(\n\s*)+$/, '');
+const { views, lines } = viewLines(sample, tag);
+const presets = ['none', 'fade', 'slide', 'scale', 'blur', 'spring'];
+
+const docText = (value: string) =>
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+---
+
+<section class="views-demo" data-views-demo data-tag={tag} data-view-lines={JSON.stringify(lines)}>
+  <h3 class="api-heading">Views</h3>
+  <p class="views-text" set:html={docText(text)} />
+
+  <div class="views-controls">
+    <div class="views-group" role="group" aria-label="View">
+      <span class="views-group-label">view</span>
+      {
+        views.map((view, i) => (
+          <le-button size="small" variant="outlined" {...(i === 0 ? { selected: '' } : {})} data-view={view}>
+            {view}
+          </le-button>
+        ))
+      }
+    </div>
+    <div class="views-group" role="group" aria-label="Motion preset">
+      <span class="views-group-label">motion-preset</span>
+      {
+        presets.map((preset) => (
+          <le-button size="small" variant="clear" {...(preset === 'fade' ? { selected: '' } : {})} data-preset={preset}>
+            {preset}
+          </le-button>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="views-stage" data-views-sample motion-preset="fade" set:html={sample} />
+  <div class="views-code is-focused" data-views-code>
+    <CodeBlock language="html" code={sample} lines={100} />
+  </div>
+</section>
+
+<script>
+  type WithView = HTMLElement & { view?: string };
+
+  const select = (group: Element, attr: string, value: string) =>
+    group.querySelectorAll<HTMLElement>(`[${attr}]`).forEach((button) => {
+      if (button.getAttribute(attr) === value) button.setAttribute('selected', '');
+      else button.removeAttribute('selected');
+    });
+
+  function showView(demo: HTMLElement, view: string) {
+    const sample = demo.querySelector('[data-views-sample]')!;
+    // Every component in the sample that has this view switches to it.
+    sample.querySelectorAll<WithView>(demo.dataset.tag!).forEach((host) => {
+      const has = [...host.children].some((child) => child.getAttribute('view')?.split(/\s+/).includes(view));
+      if (has) host.view = view;
+    });
+    select(demo, 'data-view', view);
+
+    const map = JSON.parse(demo.dataset.viewLines ?? '{}') as Record<string, number[]>;
+    const codeLines = demo.querySelectorAll('[data-views-code] .line');
+    codeLines.forEach((line) => line.classList.remove('is-hit'));
+    (map[view] ?? []).forEach((index) => codeLines[index]?.classList.add('is-hit'));
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-views-demo]').forEach((demo) => {
+    demo.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const view = target.closest<HTMLElement>('[data-view]')?.dataset.view;
+      if (view) showView(demo, view);
+      const preset = target.closest<HTMLElement>('[data-preset]')?.dataset.preset;
+      if (preset) {
+        demo.querySelector('[data-views-sample]')!.setAttribute('motion-preset', preset);
+        select(demo, 'data-preset', preset);
+      }
+    });
+    const first = demo.querySelector<HTMLElement>('[data-view]')?.dataset.view;
+    if (first) showView(demo, first);
+  });
+</script>
+
+<style>
+  .views-demo {
+    margin-top: var(--le-spacing-8);
+  }
+
+  .views-text {
+    margin: 0 0 var(--le-spacing-3);
+  }
+
+  .views-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--le-spacing-2) var(--le-spacing-6);
+    margin-bottom: var(--le-spacing-2);
+  }
+
+  .views-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--le-spacing-1);
+  }
+
+  .views-group-label {
+    margin-right: var(--le-spacing-1);
+    font-family: var(--le-font-family-mono);
+    font-size: 0.8rem;
+    opacity: 0.6;
+  }
+
+  .views-stage {
+    display: flex;
+    justify-content: center;
+    padding: var(--le-spacing-8) var(--le-spacing-4);
+    border-radius: var(--le-radius-lg);
+    background: #f7fafd;
+  }
+
+  .views-code :global(.code-block) {
+    margin: var(--le-spacing-2) 0 0;
+  }
+
+  .views-code :global(.line) {
+    transition: opacity 150ms ease;
+  }
+
+  .views-code.is-focused :global(.line:not(.is-hit)) {
+    opacity: 0.3;
+  }
+
+  .views-code :global(.line.is-hit) {
+    background: color-mix(in srgb, #e8590c 30%, transparent);
+  }
+</style>

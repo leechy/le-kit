@@ -61,7 +61,10 @@ const componentNotes = defineCollection({
       return `${dir}/${file.split(".").at(-2)}`;
     },
   }),
-  schema: z.object({}),
+  schema: z.object({
+    /** A views demo on the Slots tab: a short text and one sample with views. */
+    views: z.object({ text: z.string(), sample: z.string() }).optional(),
+  }),
 });
 
 export const collections = {

@@ -7,6 +7,7 @@
 import { getEntry, render } from "astro:content";
 import docs from "le-kit/dist/docs.json";
 import ApiTable from "../ApiTable.astro";
+import ViewsDemo from "../ViewsDemo.astro";
 import Stage from "./Stage.astro";
 import CodeBlock from "../CodeBlock.astro";
 
@@ -35,7 +36,7 @@ const apiTabs = await Promise.all(
     },
   ].map(async (tab) => {
     const note = await getEntry("componentNotes", `${tag}/${tab.value}`);
-    return { ...tab, Note: note ? (await render(note)).Content : undefined };
+    return { ...tab, Note: note ? (await render(note)).Content : undefined, views: note?.data.views };
   }),
 ).then((tabs) => tabs.filter((tab) => tab.count > 0 || tab.Note));
 const recipe = recipes[0];
@@ -146,7 +147,7 @@ const inline = (text: string) =>
   </le-tab-panel>
 
   {
-    apiTabs.map(({ value, label, Note }) => (
+    apiTabs.map(({ value, label, Note, views }) => (
       <le-tab-panel label={label} value={value}>
         {Note && (
           <div class="notes">
@@ -158,6 +159,7 @@ const inline = (text: string) =>
           section={value as "properties" | "events" | "slots" | "styles"}
           anatomy={entry.data.anatomy}
         />
+        {views && <ViewsDemo tag={tag} text={views.text} sample={views.sample} />}
       </le-tab-panel>
     ))
   }

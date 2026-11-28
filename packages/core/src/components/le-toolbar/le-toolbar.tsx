@@ -171,6 +171,8 @@ export class LeToolbar {
   @State() private virtualTriggerVisible: boolean = false;
 
   private hasPreparedInitialLayout: boolean = false;
+  /** Loaded while hidden (display: none somewhere up): the widths are measured on first show. */
+  private measureOnShow: boolean = false;
 
   private instanceId: string = generateId('le-toolbar');
 
@@ -892,9 +894,21 @@ export class LeToolbar {
       return;
     }
 
+    // A hidden toolbar measures every width as 0 and would never collapse.
+    // Wait for the resize observer to report it shown, then measure.
+    if (!this.isRendered()) {
+      this.measureOnShow = true;
+      return;
+    }
+
     await this.calculateLayoutWidths();
     this.hasPreparedInitialLayout = true;
     this.scheduleRecalc();
+  }
+
+  /** False while the toolbar (or an ancestor) is display: none. */
+  private isRendered(): boolean {
+    return this.el.getClientRects().length > 0 && this.el.getBoundingClientRect().width > 0;
   }
 
   private getVisibilityState(value: string | null): 'visible' | 'collapsed' {
@@ -983,6 +997,13 @@ export class LeToolbar {
     const host = this.toolbarHostEl;
     const container = this.toolbarContainerEl;
     if (!host || !container) return;
+
+    if (this.measureOnShow) {
+      if (!this.isRendered()) return;
+      this.measureOnShow = false;
+      await this.prepareToolbarItems();
+      return;
+    }
 
     // Ignore early observer-driven recalcs until the virtual measurement pass
     // has produced collapse thresholds.

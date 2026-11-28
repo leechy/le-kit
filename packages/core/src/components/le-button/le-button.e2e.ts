@@ -556,3 +556,67 @@ describe('le-button --le-button-bg', () => {
     expect(await bg(page, '#plain')).not.toBe('rgb(10, 20, 30)');
   });
 });
+
+describe('le-button forms and accessibility', () => {
+  const press = (page: import('@stencil/core/testing').E2EPage, selector: string) =>
+    page.$eval(selector, el => (el.shadowRoot!.querySelector('button') as HTMLButtonElement).click());
+
+  it('submits and resets the form it is in', async () => {
+    const page = await newE2EPage();
+    await page.setContent(`
+      <form onsubmit="event.preventDefault(); window.submitted = (window.submitted || 0) + 1">
+        <input name="name" value="Ada" />
+        <le-button id="reset" type="reset">Reset</le-button>
+        <le-button id="send" type="submit">Send</le-button>
+        <le-button id="plain">Plain</le-button>
+      </form>`);
+
+    await press(page, '#plain');
+    expect(await page.evaluate(() => (window as any).submitted ?? 0)).toBe(0);
+
+    await press(page, '#send');
+    expect(await page.evaluate(() => (window as any).submitted)).toBe(1);
+
+    await page.$eval('input', (el: HTMLInputElement) => (el.value = 'Grace'));
+    await press(page, '#reset');
+    expect(await page.$eval('input', (el: HTMLInputElement) => el.value)).toBe('Ada');
+  });
+
+  it('does not submit when disabled', async () => {
+    const page = await newE2EPage();
+    await page.setContent(`
+      <form onsubmit="event.preventDefault(); window.submitted = 1">
+        <le-button type="submit" disabled>Send</le-button>
+      </form>`);
+    await page.$eval('le-button', el => el.shadowRoot!.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(await page.evaluate(() => (window as any).submitted ?? 0)).toBe(0);
+  });
+
+  it('names an icon-only button with its label', async () => {
+    const page = await newE2EPage();
+    await page.setContent(`
+      <le-button id="icon" icon-only="copy" label="Copy"></le-button>
+      <le-button id="text">Save</le-button>`);
+    const name = (sel: string) => page.$eval(sel, el => el.shadowRoot!.querySelector('button')!.getAttribute('aria-label'));
+    expect(await name('#icon')).toBe('Copy');
+    // A button with visible text is named by its text, not overridden.
+    expect(await name('#text')).toBeNull();
+  });
+
+  it('reports selected as pressed', async () => {
+    const page = await newE2EPage();
+    await page.setContent(`
+      <le-button id="on" selected>Bold</le-button>
+      <le-button id="toggle" aria-pressed="false">Italic</le-button>
+      <le-button id="plain">Save</le-button>`);
+    const pressed = (sel: string) => page.$eval(sel, el => el.shadowRoot!.querySelector('button')!.getAttribute('aria-pressed'));
+    expect(await pressed('#on')).toBe('true');
+    // A toggle that is off says so; a plain button is not a toggle at all.
+    expect(await pressed('#toggle')).toBe('false');
+    expect(await pressed('#plain')).toBeNull();
+
+    await page.$eval('#toggle', (el: any) => (el.selected = true));
+    await page.waitForChanges();
+    expect(await pressed('#toggle')).toBe('true');
+  });
+});

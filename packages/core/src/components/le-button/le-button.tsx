@@ -135,7 +135,8 @@ export class LeButton {
   @Prop() size: 'small' | 'medium' | 'large' = 'medium';
 
   /**
-   * Whether the button is in a selected/active state
+   * Whether the button is in a selected/active state. Reported as `aria-pressed="true"`;
+   * add `aria-pressed="false"` to a toggle button so it also says when it is off.
    * @category State
    */
   @Prop({ reflect: true, mutable: true }) selected: boolean = false;
@@ -423,6 +424,16 @@ export class LeButton {
 
     // And emit our own click event from the host element
     this.leClick.emit(event);
+
+    // The native button lives in the shadow DOM, so it can't reach a <form>
+    // outside — submit or reset the form the host is in ourselves.
+    if (!this.href && !event.defaultPrevented && (this.type === 'submit' || this.type === 'reset')) {
+      const form = this.el.closest('form');
+      if (form) {
+        if (this.type === 'submit') form.requestSubmit();
+        else form.reset();
+      }
+    }
 
     if (this.action) {
       const hasNativeClick = Boolean((this.el as any).onclick || this.el.hasAttribute('onclick'));
@@ -717,6 +728,11 @@ export class LeButton {
     const attrs = this.href
       ? { href: this.href, target: this.target, role: 'button' }
       : { type: this.type, disabled: this.disabled };
+    // The shadow button has no text to be named by when only an icon shows.
+    const ariaLabel = isCompactPresentation ? compactTooltipText : undefined;
+    // `selected` is the pressed state; a host with aria-pressed is a toggle, so
+    // it also reports "false" when it is off. Other buttons are not toggles.
+    const ariaPressed = this.selected ? 'true' : this.el.hasAttribute('aria-pressed') ? 'false' : undefined;
 
     const onlyCount = this.iconOnlyCount ?? (typeof this.iconOnly === 'string' ? this.iconCount : undefined);
     const startCount = this.iconStartCount ?? (typeof this.iconStart === 'string' ? this.iconCount : undefined);
@@ -731,6 +747,8 @@ export class LeButton {
         )}
         part="button"
         {...attrs}
+        aria-label={ariaLabel}
+        aria-pressed={ariaPressed}
         onClick={this.handleClick}
       >
         <span class={classnames('icon-only', { 'is-visible': hasIconOnly })} part="icon-only">

@@ -558,7 +558,7 @@ export namespace Components {
          */
         "refreshActionState": () => Promise<void>;
         /**
-          * Whether the button is in a selected/active state
+          * Whether the button is in a selected/active state. Reported as `aria-pressed="true"`; add `aria-pressed="false"` to a toggle button so it also says when it is off.
           * @category State
           * @default false
          */
@@ -5510,7 +5510,7 @@ declare namespace LocalJSX {
          */
         "onClick"?: (event: LeButtonCustomEvent<MouseEvent>) => void;
         /**
-          * Whether the button is in a selected/active state
+          * Whether the button is in a selected/active state. Reported as `aria-pressed="true"`; add `aria-pressed="false"` to a toggle button so it also says when it is off.
           * @category State
           * @default false
          */

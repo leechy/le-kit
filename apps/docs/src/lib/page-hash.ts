@@ -1,13 +1,13 @@
 /**
  * URL hash handling for component pages.
  *
- * `#playground`, `#properties`, `#events`, `#slots`, `#styles`, `#roadmap` select a
+ * `#playground`, `#recipes`, `#properties`, `#events`, `#slots`, `#styles`, `#roadmap` select a
  * tab (`#api`, the old single API tab, opens `#properties`); `#recipe-<id>` selects a
  * playground recipe; anything else is an anchor id (e.g. `#@variant`), and the
  * page opens whichever tab contains that element.
  */
 
-export type PageTab = 'playground' | 'properties' | 'events' | 'slots' | 'styles' | 'roadmap';
+export type PageTab = 'playground' | 'recipes' | 'properties' | 'events' | 'slots' | 'styles' | 'roadmap';
 
 export type HashTarget =
   | { kind: 'tab'; tab: PageTab }
@@ -15,7 +15,7 @@ export type HashTarget =
   | { kind: 'anchor'; id: string }
   | { kind: 'none' };
 
-const TABS: readonly PageTab[] = ['playground', 'properties', 'events', 'slots', 'styles', 'roadmap'];
+const TABS: readonly PageTab[] = ['playground', 'recipes', 'properties', 'events', 'slots', 'styles', 'roadmap'];
 /** Old tab names, kept so existing links still work. */
 const TAB_ALIASES: Record<string, PageTab> = { api: 'properties' };
 const RECIPE_PREFIX = 'recipe-';
@@ -42,7 +42,7 @@ export function hashForTab(tab: PageTab): string {
   return tab === 'playground' ? '' : `#${tab}`;
 }
 
-/** The first recipe is the default view of the page, so it keeps a clean URL. */
+/** The first recipe is what the Recipes tab opens with, so it is just `#recipes`. */
 export function hashForRecipe(id: string, isFirst: boolean): string {
-  return isFirst ? '' : `#${RECIPE_PREFIX}${id}`;
+  return isFirst ? '#recipes' : `#${RECIPE_PREFIX}${id}`;
 }

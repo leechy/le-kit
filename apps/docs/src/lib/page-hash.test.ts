@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { parseHash, hashForTab, hashForRecipe } from './page-hash.ts';
 
 test('hashForRecipe', () => {
-  assert.equal(hashForRecipe('default', true), '');
+  // The first recipe is the default view of the Recipes tab.
+  assert.equal(hashForRecipe('default', true), '#recipes');
   assert.equal(hashForRecipe('with-icon', false), '#recipe-with-icon');
 });
 
@@ -13,6 +14,7 @@ test('empty hash is none', () => {
 });
 
 test('tab names select tabs', () => {
+  assert.deepEqual(parseHash('#recipes'), { kind: 'tab', tab: 'recipes' });
   assert.deepEqual(parseHash('#properties'), { kind: 'tab', tab: 'properties' });
   assert.deepEqual(parseHash('#events'), { kind: 'tab', tab: 'events' });
   assert.deepEqual(parseHash('#slots'), { kind: 'tab', tab: 'slots' });

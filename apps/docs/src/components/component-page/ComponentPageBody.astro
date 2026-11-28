@@ -69,7 +69,15 @@ const inline = (text: string) =>
 
 <le-tabs class="page-tabs" selected="playground" data-component-page-tabs>
   <le-tab-panel label="Playground" value="playground">
-    <section class="playground" data-playground>
+    {/* Layer 3: controls for properties and CSS custom properties go here. */}
+    <section class="playground-free">
+      <Stage html={`<${tag}>${tag === "le-button" ? "Button" : ""}</${tag}>`} />
+      <p class="placeholder">Coming next: switches for the properties and CSS custom properties of this component.</p>
+    </section>
+  </le-tab-panel>
+
+  <le-tab-panel label="Recipes" value="recipes">
+    <section class="playground" data-recipes>
       <le-side-panel
         side="end"
         panel-id="recipes"
@@ -173,7 +181,7 @@ const inline = (text: string) =>
   import { initComponentPageTabs, initRecipes } from "./tabs-client";
 
   const tabs = document.querySelector<HTMLElement>("[data-component-page-tabs]");
-  const playground = document.querySelector<HTMLElement>("[data-playground]");
+  const playground = document.querySelector<HTMLElement>("[data-recipes]");
   const recipes = playground ? initRecipes(playground) : undefined;
   if (tabs) initComponentPageTabs(tabs, recipes);
 </script>

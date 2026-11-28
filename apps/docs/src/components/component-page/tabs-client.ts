@@ -103,7 +103,7 @@ export function initComponentPageTabs(
         select(target.tab);
         return;
       case 'recipe':
-        select('playground');
+        select('recipes');
         recipes?.select(target.id);
         return;
       case 'anchor': {

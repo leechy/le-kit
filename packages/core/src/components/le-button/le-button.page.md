@@ -152,7 +152,7 @@ recipes:
       collapsible buttons shrink to their icon when the toolbar runs out of room, and keep the
       label as a tooltip. Drag the edge of the frame to see it.
     html: |
-      <le-toolbar style="width: 100%">
+      <le-toolbar>
         <le-button variant="solid" collapsible>
           <le-icon slot="icon-start" name="save"></le-icon>
           Save

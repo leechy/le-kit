@@ -232,6 +232,8 @@ export class LeSidePanel {
   private resizeObserver?: ResizeObserver;
   private firstRenderDone = false;
   private animationReleaseScheduled = false;
+  /** The last measurement found no width: the panel is not displayed. */
+  private hasNoSize = false;
   /**
    * The mode read during the first render, used until the first real measurement
    * sets the state. Kept out of `@State`: state must not change while rendering.
@@ -647,16 +649,24 @@ export class LeSidePanel {
 
     const width = this.el.clientWidth;
 
-    // If we can't measure yet (common on first paint), don't guess a mode.
-    // This prevents a brief "wide" flash before ResizeObserver kicks in.
+    // No width: the panel is not displayed (first paint, an inactive tab, a closed
+    // popup). Don't guess a mode, and keep the one we already know — so a panel that
+    // is hidden and shown again is still in its place, with nothing to animate.
     if (!(width > 0)) {
-      this.responsiveReady = false;
+      this.hasNoSize = true;
       return;
     }
 
-    this.responsiveReady = true;
-
     const nextIsNarrow = width < collapseAtPx;
+
+    // Shown again in another mode (its container was resized while hidden):
+    // it has to appear in the new place, not move there.
+    if (this.hasNoSize && this.responsiveReady && nextIsNarrow !== this.isNarrow) {
+      this.suppressAnimation = true;
+      this.animationReleaseScheduled = false;
+    }
+    this.hasNoSize = false;
+    this.responsiveReady = true;
 
     const prevIsNarrow = this.isNarrow;
     this.isNarrow = nextIsNarrow;

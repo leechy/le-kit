@@ -351,5 +351,81 @@ describe('le-side-panel e2e', () => {
       expect(result.final).toBe(280);
       expect(result.transitions).toBe(0);
     });
+
+    it('keeps its place when hidden and shown again', async () => {
+      const page = await newE2EPage();
+      await page.setViewport({ width: 1200, height: 400 });
+      await page.setContent(`
+        ${BASE_STYLES}
+        <div id="wrap" style="display: none; height: 400px">
+          <le-side-panel collapse-at="700">
+            <div slot="panel">Navigation</div>
+            <div>Main content</div>
+          </le-side-panel>
+        </div>
+      `);
+      await page.waitForChanges();
+      await page.evaluate(() => new Promise(r => setTimeout(r, 100)));
+
+      const result = await page.evaluate(async () => {
+        const root = document.querySelector('le-side-panel')!.shadowRoot!;
+        const inline = root.querySelector('.inline-panel')!;
+        const wrap = document.getElementById('wrap')!;
+        const settle = () => new Promise(r => setTimeout(r, 400));
+        let transitions = 0;
+        root.addEventListener('transitionrun', () => transitions++);
+
+        // Hidden at load (an inactive tab), shown, then switched away and back.
+        wrap.style.display = 'block';
+        await settle();
+        transitions = 0;
+        wrap.style.display = 'none';
+        await settle();
+        wrap.style.display = 'block';
+        await new Promise(r => requestAnimationFrame(r));
+        const firstFrame = inline.getBoundingClientRect().width;
+        await settle();
+        return { transitions, firstFrame, final: inline.getBoundingClientRect().width };
+      });
+
+      expect(result.firstFrame).toBe(280);
+      expect(result.final).toBe(280);
+      expect(result.transitions).toBe(0);
+    });
+
+    it('takes the new mode without animation when the size changed while hidden', async () => {
+      const page = await newE2EPage();
+      await page.setViewport({ width: 1200, height: 400 });
+      await page.setContent(`
+        ${BASE_STYLES}
+        <div id="wrap" style="height: 400px">
+          <le-side-panel collapse-at="700">
+            <div slot="panel">Navigation</div>
+            <div>Main content</div>
+          </le-side-panel>
+        </div>
+      `);
+      await page.waitForChanges();
+      await page.evaluate(() => new Promise(r => setTimeout(r, 100)));
+
+      const result = await page.evaluate(async () => {
+        const root = document.querySelector('le-side-panel')!.shadowRoot!;
+        const inline = root.querySelector('.inline-panel')!;
+        const wrap = document.getElementById('wrap')!;
+        const settle = () => new Promise(r => setTimeout(r, 400));
+        let transitions = 0;
+        root.addEventListener('transitionrun', () => transitions++);
+
+        wrap.style.display = 'none';
+        await settle();
+        wrap.style.width = '500px';
+        wrap.style.display = 'block';
+        await settle();
+        return { transitions, final: inline.getBoundingClientRect().width };
+      });
+
+      expect(result.final).toBe(0);
+      expect(result.transitions).toBe(0);
+    });
   });
 });

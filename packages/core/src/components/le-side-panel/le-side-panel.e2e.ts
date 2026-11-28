@@ -313,4 +313,43 @@ describe('le-side-panel e2e', () => {
       expect(box.height).toBe(400);
     });
   });
+  describe('first appearance', () => {
+    it('shows a panel that was hidden at load in its place, without sliding in', async () => {
+      const page = await newE2EPage();
+      await page.setViewport({ width: 1200, height: 400 });
+      // The panel loads inside a hidden container (e.g. an inactive tab): it has no
+      // width to measure until the container is shown.
+      await page.setContent(`
+        ${BASE_STYLES}
+        <div id="wrap" style="display: none; height: 400px">
+          <le-side-panel collapse-at="700">
+            <div slot="panel">Navigation</div>
+            <div>Main content</div>
+          </le-side-panel>
+        </div>
+      `);
+      await page.waitForChanges();
+      await page.evaluate(() => new Promise(r => setTimeout(r, 100)));
+
+      const result = await page.evaluate(async () => {
+        const root = document.querySelector('le-side-panel')!.shadowRoot!;
+        const inline = root.querySelector('.inline-panel')!;
+        let transitions = 0;
+        root.addEventListener('transitionrun', () => transitions++);
+
+        document.getElementById('wrap')!.style.display = 'block';
+        const widths: number[] = [];
+        for (let i = 0; i < 12; i++) {
+          await new Promise(r => requestAnimationFrame(r));
+          widths.push(Math.round(inline.getBoundingClientRect().width));
+        }
+        await new Promise(r => setTimeout(r, 400));
+        return { transitions, widths, final: inline.getBoundingClientRect().width };
+      });
+
+      console.log('first appearance widths per frame:', JSON.stringify(result.widths));
+      expect(result.final).toBe(280);
+      expect(result.transitions).toBe(0);
+    });
+  });
 });

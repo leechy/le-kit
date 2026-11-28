@@ -43,23 +43,74 @@ describe('le-side-panel spec', () => {
     expect(inlinePanel.classList.contains('hidden')).toBe(false);
   });
 
-  it('disables inline panel transition on the initial render until componentDidLoad settles', async () => {
-    // suppressAnimation starts true. In the browser a 0ms setTimeout in
-    // componentDidLoad clears it after the first paint. In jsdom (Build.isBrowser=false)
-    // the SSR branch clears it synchronously, so after page creation it is already false.
-    // Either way: the important thing is the initial @State default is true so
-    // the very first render always carries no-transition.
-    const page = await newSpecPage({
-      components: [LeSidePanel],
-      html: `<le-side-panel collapse-at="9999"></le-side-panel>`,
+  describe('animation suppression', () => {
+    // The panel must appear in its place, not slide in: transitions stay off until
+    // the mode is known and has been rendered once. (In spec mode there is no paint
+    // to wait for, so the suppression is lifted right after that render.)
+    const suppressed = (page: { rootInstance?: unknown }) =>
+      (page.rootInstance as { suppressAnimation: boolean }).suppressAnimation;
+
+    it('is lifted after the first render when there is nothing to measure', async () => {
+      const page = await newSpecPage({
+        components: [LeSidePanel],
+        html: `<le-side-panel></le-side-panel>`,
+      });
+      await page.waitForChanges();
+      expect(suppressed(page)).toBe(false);
     });
 
-    // In spec mode Build.isBrowser is false → suppressAnimation is cleared synchronously
-    // in componentDidLoad. Cast through any to access the private field for testing.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const instance = page.rootInstance as any;
-    // After componentDidLoad in non-browser mode, suppressAnimation should be false.
-    expect(instance.suppressAnimation).toBe(false);
+    it('stays on while the panel has no width to measure', async () => {
+      // clientWidth is 0 in the mock DOM, like a panel inside a hidden container.
+      const page = await newSpecPage({
+        components: [LeSidePanel],
+        html: `<le-side-panel collapse-at="900"></le-side-panel>`,
+      });
+      await page.waitForChanges();
+      expect(suppressed(page)).toBe(true);
+      const inlinePanel = shadowQuery(page.root!, '.inline-panel');
+      expect(inlinePanel.classList.contains('no-transition')).toBe(true);
+    });
+  });
+
+  describe('first render with collapse-at', () => {
+    // In the browser the host is `display: inline` until the component's styles are
+    // attached, so the measurement in componentWillLoad reads 0. The styles are in
+    // place by the first render — the first read below is 0, later ones are real.
+    async function loadMeasured(attrs: string, width: number) {
+      const page = await newSpecPage({ components: [LeSidePanel], html: `<div></div>` });
+      const host = page.doc.createElement('le-side-panel');
+      attrs.split(' ').forEach(pair => {
+        const [name, value = ''] = pair.split('=');
+        host.setAttribute(name, value);
+      });
+      let reads = 0;
+      Object.defineProperty(host, 'clientWidth', { get: () => (reads++ === 0 ? 0 : width) });
+      page.body.appendChild(host);
+      await page.waitForChanges();
+      return host;
+    }
+
+    it('shows the inline panel right away when the container is wide enough', async () => {
+      const host = await loadMeasured('collapse-at=900', 1500);
+      expect(shadowQuery(host, '.host').classList.contains('wide')).toBe(true);
+      expect(shadowQuery(host, '.inline-panel').classList.contains('hidden')).toBe(false);
+    });
+
+    it('lifts the animation suppression once the mode is rendered', async () => {
+      const host = await loadMeasured('collapse-at=900', 1500);
+      expect(shadowQuery(host, '.inline-panel').classList.contains('no-transition')).toBe(false);
+    });
+
+    it('renders narrow right away when the container is below collapse-at', async () => {
+      const host = await loadMeasured('collapse-at=900', 600);
+      expect(shadowQuery(host, '.host').classList.contains('narrow')).toBe(true);
+      expect(shadowQuery(host, '.inline-panel').classList.contains('hidden')).toBe(true);
+    });
+
+    it('does not flash an open push panel that auto-hides on narrow', async () => {
+      const host = await loadMeasured('collapse-at=900 narrow-behavior=push open', 600);
+      expect(shadowQuery(host, '.inline-panel').classList.contains('hidden')).toBe(true);
+    });
   });
 
   it('hides inline panel when collapsed (wide mode)', async () => {

@@ -230,6 +230,13 @@ export class LeSidePanel {
   @State() private suppressAnimation: boolean = true;
 
   private resizeObserver?: ResizeObserver;
+  private firstRenderDone = false;
+  private animationReleaseScheduled = false;
+  /**
+   * The mode read during the first render, used until the first real measurement
+   * sets the state. Kept out of `@State`: state must not change while rendering.
+   */
+  private firstRenderNarrow?: boolean;
   private panelEl?: HTMLElement;
   private overlayWrapEl?: HTMLElement;
   private focusedBeforeOpen?: HTMLElement | null;
@@ -253,16 +260,14 @@ export class LeSidePanel {
         this.scheduleStickyMetricsUpdate();
       });
       this.resizeObserver.observe(this.el);
+    } else if (Build.isBrowser) {
+      // No ResizeObserver: make sure there is at least one post-layout measurement.
+      requestAnimationFrame(() => this.recomputeNarrow());
     }
 
     if (Build.isBrowser) {
       window.addEventListener('scroll', this.onWindowViewportChange, { passive: true });
       window.addEventListener('resize', this.onWindowViewportChange, { passive: true });
-    }
-
-    // Ensure we get at least one post-layout measurement.
-    if (Build.isBrowser) {
-      requestAnimationFrame(() => this.recomputeNarrow());
     }
   }
 
@@ -271,21 +276,12 @@ export class LeSidePanel {
   }
 
   componentDidLoad() {
-    // First paint has happened. Release the animation suppression so all
-    // subsequent state changes (user toggles, resize events) can animate.
-    // A 0ms timeout is sufficient — it runs after the current paint task.
-    if (Build.isBrowser) {
-      setTimeout(() => {
-        this.suppressAnimation = false;
-      }, 0);
-    } else {
-      this.suppressAnimation = false;
-    }
-
     this.scheduleStickyMetricsUpdate();
   }
 
   componentDidRender() {
+    this.releaseAnimationOnceSettled();
+
     // The mode is unknown until the first measurement; don't publish a guess.
     if (!this.responsiveReady) return;
 
@@ -298,6 +294,28 @@ export class LeSidePanel {
       open: this.open,
       collapsed: this.collapsed,
     });
+  }
+
+  /**
+   * The panel must appear in its place, not slide in. Transitions stay off until
+   * the mode is known (which may be long after load, e.g. inside an inactive tab)
+   * and the panel has been painted in that mode once.
+   */
+  private releaseAnimationOnceSettled() {
+    if (!this.suppressAnimation || this.animationReleaseScheduled) return;
+    if (!this.responsiveReady && this.firstRenderNarrow === undefined) return;
+
+    this.animationReleaseScheduled = true;
+    if (!Build.isBrowser) {
+      this.suppressAnimation = false;
+      return;
+    }
+    // Two frames: the first one paints the panel with transitions off.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        this.suppressAnimation = false;
+      }),
+    );
   }
 
   /** State bus key: the element id, falling back to `panel-id`. */
@@ -663,6 +681,25 @@ export class LeSidePanel {
     this.syncOverlayToState();
   }
 
+  /**
+   * Until the component's styles are attached the host is `display: inline` and
+   * has no width, so the measurement in `componentWillLoad` cannot tell the mode.
+   * By the first render the styles are in place: read the width once more, so the
+   * panel is drawn in its final place right away instead of appearing a frame later.
+   * The state itself is set by the first ResizeObserver callback.
+   */
+  private measureForFirstRender() {
+    if (this.firstRenderDone) return;
+    this.firstRenderDone = true;
+    if (this.responsiveReady) return;
+
+    const collapseAtPx = parseCollapseAtPx(this.collapseAt);
+    const width = this.el.clientWidth;
+    if (collapseAtPx && width > 0) {
+      this.firstRenderNarrow = width < collapseAtPx;
+    }
+  }
+
   private restorePersistedState() {
     if (!Build.isBrowser || !this.persistKey) {
       return;
@@ -851,10 +888,10 @@ export class LeSidePanel {
     window.removeEventListener('pointercancel', this.onResizeDragEnd as any);
   }
 
-  private renderPanelInner(opts?: { renderPanelSlot?: boolean }) {
-    const renderPanelSlot = opts?.renderPanelSlot ?? true;
-    const showClose = this.showCloseButton && this.isNarrow && this.narrowBehavior === 'overlay';
-    const tabIndex = this.isNarrow && this.narrowBehavior === 'overlay' ? -1 : null;
+  private renderPanelInner(opts: { renderPanelSlot: boolean; isOverlay: boolean }) {
+    const { renderPanelSlot, isOverlay } = opts;
+    const showClose = this.showCloseButton && isOverlay;
+    const tabIndex = isOverlay ? -1 : null;
 
     return (
       <div
@@ -929,14 +966,21 @@ export class LeSidePanel {
       hostStyle['--le-side-panel-bottom'] = `${this.bottom}px`;
     }
 
-    const isOverlay = this.isNarrow && this.narrowBehavior === 'overlay';
-    const isModalOverlayOpen = isOverlay && this.open;
+    this.measureForFirstRender();
 
-    const allowPanel = this.responsiveReady;
+    // Before the first real measurement, fall back to what the first render read.
+    const fromFirstRender = !this.responsiveReady && this.firstRenderNarrow !== undefined;
+    const isNarrow = fromFirstRender ? this.firstRenderNarrow! : this.isNarrow;
+    // The first measurement closes a narrow panel when `autoHideOnNarrow` is set.
+    const open = fromFirstRender && isNarrow && this.autoHideOnNarrow ? false : this.open;
 
-    const showWidePanel = allowPanel && !this.isNarrow && !this.collapsed;
-    const showNarrowPushPanel =
-      allowPanel && this.isNarrow && this.narrowBehavior === 'push' && this.open;
+    const isOverlay = isNarrow && this.narrowBehavior === 'overlay';
+    const isModalOverlayOpen = isOverlay && open;
+
+    const allowPanel = this.responsiveReady || fromFirstRender;
+
+    const showWidePanel = allowPanel && !isNarrow && !this.collapsed;
+    const showNarrowPushPanel = allowPanel && isNarrow && this.narrowBehavior === 'push' && open;
 
     const layoutHasInlinePanel = showWidePanel || showNarrowPushPanel;
 
@@ -944,11 +988,11 @@ export class LeSidePanel {
       <div
         class={{
           host: true,
-          narrow: this.isNarrow,
-          wide: !this.isNarrow,
+          narrow: isNarrow,
+          wide: !isNarrow,
           overlay: isOverlay,
           push: !isOverlay,
-          collapsed: !this.isNarrow && this.collapsed,
+          collapsed: !isNarrow && this.collapsed,
         }}
         style={hostStyle as any}
         data-resizing={this.resizing ? 'true' : null}
@@ -975,7 +1019,7 @@ export class LeSidePanel {
             aria-hidden={!layoutHasInlinePanel ? 'true' : null}
           >
             {/* In narrow overlay mode, only the overlay should own the named slot. */}
-            {this.renderPanelInner({ renderPanelSlot: !isOverlay })}
+            {this.renderPanelInner({ renderPanelSlot: !isOverlay, isOverlay })}
           </div>
 
           <div class="content" part="content" aria-hidden={isModalOverlayOpen ? 'true' : null}>
@@ -1005,7 +1049,7 @@ export class LeSidePanel {
               role="dialog"
               aria-modal="true"
             >
-              {this.renderPanelInner({ renderPanelSlot: true })}
+              {this.renderPanelInner({ renderPanelSlot: true, isOverlay })}
             </div>
           </div>
         ) : null}

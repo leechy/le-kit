@@ -8,6 +8,7 @@ import { getEntry, render } from "astro:content";
 import docs from "le-kit/dist/docs.json";
 import ApiTable from "../ApiTable.astro";
 import ViewsDemo from "../ViewsDemo.astro";
+import Playground from "./Playground.astro";
 import Stage from "./Stage.astro";
 import CodeBlock from "../CodeBlock.astro";
 
@@ -69,11 +70,11 @@ const inline = (text: string) =>
 
 <le-tabs class="page-tabs" selected="playground" data-component-page-tabs>
   <le-tab-panel label="Playground" value="playground">
-    {/* Layer 3: controls for properties and CSS custom properties go here. */}
-    <section class="playground-free">
-      <Stage html={`<${tag}>${tag === "le-button" ? "Button" : ""}</${tag}>`} />
-      <p class="placeholder">Coming next: switches for the properties and CSS custom properties of this component.</p>
-    </section>
+    <Playground
+      tag={tag}
+      label={entry.data.playground?.label ?? ""}
+      controls={entry.data.playground?.controls ?? []}
+    />
   </le-tab-panel>
 
   <le-tab-panel label="Recipes" value="recipes">

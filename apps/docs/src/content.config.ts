@@ -30,6 +30,13 @@ const componentPages = defineCollection({
     heroDirection: z.enum(["row", "column"]).default("row"),
     /** Hero share of the overview: narrow ~1/3, half, wide ~2/3, full = own row above the text. */
     heroWidth: z.enum(["narrow", "half", "wide", "full"]).default("half"),
+    /** The Playground tab: the label (default slot text) and which properties get a control. */
+    playground: z
+      .object({
+        label: z.string().default(""),
+        controls: z.array(z.string()).default([]),
+      })
+      .optional(),
     /** A sample for the live anatomy of parts and slots; it should show every part. */
     anatomy: z.string().optional(),
     whenToUse: z.array(z.string()),

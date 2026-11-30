@@ -1,0 +1,205 @@
+---
+/**
+ * The Playground tab: one live component and controls for the properties listed
+ * in page.md (`playground.controls`). Controls come from docs.json: a union of
+ * string literals → select, boolean → checkbox, anything else → text field.
+ * The code under the stage follows every change.
+ */
+import docs from "le-kit/dist/docs.json";
+import Stage from "./Stage.astro";
+
+interface Props {
+  tag: string;
+  /** Text in the default slot. */
+  label: string;
+  /** Attribute names of the properties that get a control. */
+  controls: string[];
+}
+
+const { tag, label, controls } = Astro.props;
+const component: any = docs.components.find((c: any) => c.tag === tag) ?? { props: [] };
+
+type Control =
+  | { kind: "enum"; attr: string; values: string[]; def?: string }
+  | { kind: "bool"; attr: string }
+  | { kind: "text"; attr: string };
+
+const items: Control[] = controls.flatMap((attr): Control[] => {
+  const prop = component.props.find((p: any) => p.attr === attr);
+  if (!prop) return [];
+  const literals = (prop.values ?? []).filter((v: any) => v.value !== undefined).map((v: any) => v.value);
+  const def = prop.default ? String(prop.default).replace(/^'|'$/g, "") : undefined;
+  if (literals.length) return [{ kind: "enum", attr, values: literals, def }];
+  if (prop.type === "boolean") return [{ kind: "bool", attr }];
+  return [{ kind: "text", attr }];
+});
+
+/** Enum defaults, so the code can leave them out. */
+const defaults: Record<string, string> = {};
+for (const item of items) if (item.kind === "enum" && item.def) defaults[item.attr] = item.def;
+
+const optionsFor = (item: Extract<Control, { kind: "enum" }>) =>
+  JSON.stringify([
+    ...(item.def ? [] : [{ label: "—", value: "" }]),
+    ...item.values.map((value) => ({ label: value === item.def ? `${value} (default)` : value, value })),
+  ]);
+---
+
+<div class="pg" data-pg data-tag={tag} data-defaults={JSON.stringify(defaults)}>
+  <div class="pg-main">
+    <Stage html={`<${tag}>${label}</${tag}>`} />
+    <pre class="pg-code"><code data-pg-code></code></pre>
+  </div>
+
+  <form class="pg-controls" aria-label="Properties" onsubmit="return false">
+    <le-string-input label="Text (default slot)" value={label} data-pg-text></le-string-input>
+    {
+      items.map((item) =>
+        item.kind === "enum" ? (
+          <label class="pg-field">
+            <span class="pg-name">{item.attr}</span>
+            <le-select size="small" full-width options={optionsFor(item)} value={item.def ?? ""} data-pg-attr={item.attr}></le-select>
+          </label>
+        ) : item.kind === "bool" ? (
+          <le-checkbox data-pg-attr={item.attr} data-pg-bool>
+            <code>{item.attr}</code>
+          </le-checkbox>
+        ) : (
+          <le-string-input label={item.attr} data-pg-attr={item.attr}></le-string-input>
+        ),
+      )
+    }
+  </form>
+</div>
+
+<script>
+  const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+
+  /** The component's markup, highlighted: what you would write to get what is on the stage. */
+  function codeFor(tag: string, attrs: [string, string | true][], text: string) {
+    const attrHtml = attrs
+      .map(([name, value]) =>
+        value === true
+          ? ` <span class="t-attr">${name}</span>`
+          : ` <span class="t-attr">${name}</span>=<span class="t-value">"${escape(value)}"</span>`,
+      )
+      .join("");
+    return (
+      `<span class="t-punct">&lt;</span><span class="t-tag">${tag}</span>${attrHtml}<span class="t-punct">&gt;</span>` +
+      escape(text) +
+      `<span class="t-punct">&lt;/</span><span class="t-tag">${tag}</span><span class="t-punct">&gt;</span>`
+    );
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-pg]").forEach((pg) => {
+    const tag = pg.dataset.tag!;
+    const defaults = JSON.parse(pg.dataset.defaults ?? "{}") as Record<string, string>;
+    const target = pg.querySelector<HTMLElement>(`[data-stage-content] ${tag}`)!;
+    const code = pg.querySelector<HTMLElement>("[data-pg-code]")!;
+    const attrs = new Map<string, string | true>();
+    let text = target.textContent ?? "";
+
+    const render = () => {
+      code.innerHTML = codeFor(tag, [...attrs], text);
+    };
+
+    const set = (name: string, value: string | boolean) => {
+      // Defaults are left out, so the code shows only what you changed.
+      if (value === false || value === "" || defaults[name] === value) {
+        attrs.delete(name);
+        target.removeAttribute(name);
+      } else {
+        attrs.set(name, value === true ? true : value);
+        target.setAttribute(name, value === true ? "" : value);
+      }
+      render();
+    };
+
+    pg.querySelector("[data-pg-text]")?.addEventListener("leInput", (event) => {
+      text = (event as CustomEvent<{ value?: string }>).detail?.value ?? "";
+      // Keep slotted children (icons) and replace only the text.
+      [...target.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).forEach((n) => n.remove());
+      target.append(text);
+      render();
+    });
+
+    pg.querySelectorAll<HTMLElement>("[data-pg-attr]").forEach((control) => {
+      const name = control.dataset.pgAttr!;
+      if (control.hasAttribute("data-pg-bool")) {
+        control.addEventListener("change", (event) => {
+          const detail = (event as CustomEvent<{ checked?: boolean }>).detail;
+          if (detail && typeof detail.checked === "boolean") set(name, detail.checked);
+        });
+      } else {
+        control.addEventListener(control.localName === "le-select" ? "leChange" : "leInput", (event) => {
+          const value = (event as CustomEvent<{ value?: unknown }>).detail?.value;
+          set(name, typeof value === "string" ? value : "");
+        });
+      }
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .pg {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    gap: var(--le-spacing-4);
+    align-items: start;
+  }
+
+  @media (max-width: 720px) {
+    .pg {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .pg-code {
+    margin: var(--le-spacing-2) 0 0;
+    padding: var(--le-spacing-3);
+    border-radius: var(--le-radius-md);
+    background: #213553 !important;
+    color: #e6edf6;
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .pg-code :global(.t-tag) {
+    color: #e06c75;
+  }
+
+  .pg-code :global(.t-attr) {
+    color: #d19a66;
+  }
+
+  .pg-code :global(.t-value) {
+    color: #98c379;
+  }
+
+  .pg-code :global(.t-punct) {
+    color: #abb2bf;
+  }
+
+  .pg-controls {
+    display: grid;
+    gap: var(--le-spacing-3);
+    padding: var(--le-spacing-3);
+    border-radius: var(--le-radius-lg);
+    background: color-mix(in srgb, var(--le-color-surface-elevated, #fff), transparent 40%);
+    box-shadow: var(--le-shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+  }
+
+  .pg-field {
+    display: grid;
+    gap: var(--le-spacing-1);
+  }
+
+  .pg-name,
+  .pg-controls code {
+    font-family: var(--le-font-family-mono);
+    font-size: 0.85rem;
+  }
+</style>

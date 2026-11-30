@@ -3,6 +3,9 @@ tag: le-button
 tagline: A component you'd expect to see in any UI library. No surprises here.
 heroDirection: column
 heroWidth: narrow
+playground:
+  label: Button
+  controls: [variant, color, size, disabled, selected, full-width, icon-start, icon-end, icon-only, label, href, tooltip]
 anatomy: |
   <le-button variant="solid">
     <le-icon slot="icon-start" name="save"></le-icon>
